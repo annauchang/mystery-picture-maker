@@ -31,9 +31,9 @@ function paint(){
  for(let i=-limit;i<=limit;i+=5){if(i){ctx.fillText(i,pixel(i),317);ctx.textAlign='right';ctx.fillText(i,294,pixel(-i)-4);ctx.textAlign='center'}}
  ctx.fillText('0',292,316);ctx.fillText('x',579,304);ctx.fillText('y',300,24);
  for(const path of [...strokes,...(raw.length?[preview()]:[])]){
- ctx.strokeStyle='#16694e';ctx.lineWidth=3.5;ctx.lineJoin='round';ctx.beginPath();
+ ctx.strokeStyle='#674787';ctx.lineWidth=3.5;ctx.lineJoin='round';ctx.beginPath();
  path.forEach(([x,y],i)=>i?ctx.lineTo(pixel(x),pixel(-y)):ctx.moveTo(pixel(x),pixel(-y)));ctx.stroke();
- for(const [x,y] of path){ctx.beginPath();ctx.arc(pixel(x),pixel(-y),3.7,0,Math.PI*2);ctx.fillStyle='#16694e';ctx.fill()}}
+ for(const [x,y] of path){ctx.beginPath();ctx.arc(pixel(x),pixel(-y),3.7,0,Math.PI*2);ctx.fillStyle='#674787';ctx.fill()}}
  if(cursor){ctx.strokeStyle='#ae572e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(pixel(cursor[0]),pixel(-cursor[1]),7,0,Math.PI*2);ctx.stroke()}
  el('position').textContent=cursor?pointText(cursor):'(x, y)';
 }
