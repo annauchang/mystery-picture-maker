@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Plot Paper · Mystery picture maker</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5ef;color:#202e2a;font:16px/1.5 "DM Sans",system-ui,sans-serif}header{background:#193e35;color:white;padding:15px max(5vw,20px);font-weight:700;display:flex;align-items:center;gap:12px}.mark{display:grid;place-items:center;width:32px;height:32px;background:#e6f397;color:#193e35;border-radius:8px;font:24px Georgia}main{max-width:1160px;margin:auto;padding:32px 22px}h1,h2,p{margin:0}h1{font:normal clamp(34px,5vw,56px)/1.12 Georgia,serif;letter-spacing:-.04em}.intro{margin:9px 0 25px;color:#53665d}.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(280px,1fr);gap:20px;align-items:start}.card{background:#fff;border:1px solid #cfd6cd;border-radius:16px;padding:20px}.top,.actions,.foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}h2{font:normal 26px Georgia,serif}.hint,.foot,small{font-size:14px;color:#55675e}.hint{margin:10px 0 14px}button{font:600 14px system-ui;color:#244b3c;border:1px solid #bfcfc4;border-radius:8px;background:white;padding:8px 12px;cursor:pointer}button:hover:enabled{background:#eff5e9}button:disabled{opacity:.48;cursor:default}button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid #cd6f33;outline-offset:2px}canvas{width:100%;aspect-ratio:1;display:block;background:#fdfef9;border:1px solid #d9e0d4;border-radius:8px;touch-action:none;cursor:crosshair}.foot{margin-top:12px}.actions{justify-content:flex-start;margin-top:14px}.side{display:grid;gap:16px}.export{background:#eaf0dc}.export label{display:block;font-weight:600;font-size:14px}.export input{display:block;width:100%;margin:5px 0 12px;padding:8px 10px;border:1px solid #bfcfc4;border-radius:8px;background:white;color:inherit;font:inherit}.export button{background:#234f40;color:white;width:100%;padding:12px;font-size:15px}.export button:hover:enabled{background:#183d30}#list{max-height:390px;overflow:auto}.stroke{border-top:1px solid #dbe2d9;padding:12px 0}.stroke p{font:14px/1.9 ui-monospace,monospace;color:#38574b}.stroke span{white-space:nowrap}.empty{padding:20px 0 4px;color:#68786e}#position{font-family:monospace}@media(max-width:760px){.layout{grid-template-columns:1fr}main{padding:24px 12px}.card{padding:15px}}
+</style></head><body><header><span class="mark" aria-hidden="true">⌗</span> Plot Paper</header><main><h1>Mystery picture maker</h1><p class="intro">Draw on the grid to turn your picture into a graphing worksheet.</p><div class="layout"><section class="card"><div class="top"><h2>Drawing board</h2><button id="example">Try an example</button></div><p class="hint" id="help">Click and drag to draw. Release to start a new stroke. Click once for a dot.</p><canvas id="board" tabindex="0" aria-label="Coordinate drawing board, negative twenty to twenty on both axes" aria-describedby="help keys"></canvas><div class="foot"><span>1 square = 1 unit</span><span id="position">(x, y)</span></div><div class="actions"><button id="undo">↶ Undo</button><button id="redo">↷ Redo</button><button id="clear">Clear grid</button></div><details class="hint"><summary>Keyboard drawing</summary><p id="keys">Focus the grid and use the arrow keys to move. Press Space to start a stroke or add a point. Press Enter to finish the stroke.</p></details></section><aside class="side"><section class="card export"><h2>Student worksheet</h2><p class="hint">A blank grid and numbered strokes, ready for students to plot and connect.</p><label for="worksheet-title">PDF title</label><input id="worksheet-title" value="Mystery picture" maxlength="60"><button id="download">↓ &nbsp; Generate PDF</button></section><section class="card"><div class="top"><h2>Ordered pairs</h2><small id="count"></small></div><p class="hint">Connect points in order within each stroke.</p><div id="list"></div></section></aside></div></main>
+<script>
+'use strict';
+const el=id=>document.getElementById(id), board=el('board'), ctx=board.getContext('2d');
+let strokes=[], past=[], future=[], raw=[], active=null, keyboard=false, cursor=null;
+const pointText=([x,y])=>'('+x+', '+y+')';
+const limit=20, unit=260/limit, center=300, pixel=n=>center+n*unit;
+function paint(){
+ const size=Math.max(1,Math.round(board.clientWidth*(window.devicePixelRatio||1)));
+ if(board.width!==size||board.height!==size){board.width=size;board.height=size}
+ ctx.setTransform(size/600,0,0,size/600,0,0);ctx.clearRect(0,0,600,600);
+ function line(x1,y1,x2,y2,color,width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke()}
+ for(let i=-limit;i<=limit;i++){
+ const c=i===0?'#586c60':(i%5===0?'#afbdad':'#d1dcce'),w=i===0?1.8:1;
+ line(pixel(i),40,pixel(i),560,c,w);line(40,pixel(i),560,pixel(i),c,w)}
+ ctx.fillStyle='#4a6053';ctx.font='12px system-ui';ctx.textAlign='center';
+ for(let i=-limit;i<=limit;i+=5){if(i){ctx.fillText(i,pixel(i),317);ctx.textAlign='right';ctx.fillText(i,294,pixel(-i)-4);ctx.textAlign='center'}}
+ ctx.fillText('0',292,316);ctx.fillText('x',579,304);ctx.fillText('y',300,24);
+ for(const path of [...strokes,...(raw.length?[preview()]:[])]){
+ ctx.strokeStyle='#16694e';ctx.lineWidth=3.5;ctx.lineJoin='round';ctx.beginPath();
+ path.forEach(([x,y],i)=>i?ctx.lineTo(pixel(x),pixel(-y)):ctx.moveTo(pixel(x),pixel(-y)));ctx.stroke();
+ for(const [x,y] of path){ctx.beginPath();ctx.arc(pixel(x),pixel(-y),3.7,0,Math.PI*2);ctx.fillStyle='#16694e';ctx.fill()}}
+ if(cursor){ctx.strokeStyle='#ae572e';ctx.lineWidth=2;ctx.beginPath();ctx.arc(pixel(cursor[0]),pixel(-cursor[1]),7,0,Math.PI*2);ctx.stroke()}
+ el('position').textContent=cursor?pointText(cursor):'(x, y)';
+}
+function refresh(){
+ paint();el('undo').disabled=!past.length;el('redo').disabled=!future.length;
+ el('download').disabled=el('clear').disabled=!strokes.length;
+ el('count').textContent=strokes.length+' stroke'+(strokes.length===1?'':'s');
+ const list=el('list');list.replaceChildren();
+ if(!strokes.length){list.innerHTML='<p class="empty">Your coordinates will appear here as you finish each stroke.</p>';return}
+ strokes.forEach((path,i)=>{const row=document.createElement('div');row.className='stroke';
+ row.innerHTML='<strong>Stroke '+(i+1)+'</strong><p>'+path.map(p=>'<span>'+pointText(p)+'</span>').join(' → ')+'</p>';list.append(row)});
+}
+function change(next){past.push(strokes);strokes=next;future=[];refresh()}
+// Simplify freehand samples before snapping so a diagonal stays one segment.
+function simplify(points){
+ if(points.length<3)return points;
+ const keep=new Set([0,points.length-1]), stack=[[0,points.length-1]];
+ while(stack.length){const [a,b]=stack.pop(),[x,y]=points[a],dx=points[b][0]-x,dy=points[b][1]-y;
+ let best=.40*.40,split=-1;
+ for(let i=a+1;i<b;i++){const px=points[i][0]-x,py=points[i][1]-y,t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy||1)));
+ const d=(px-t*dx)**2+(py-t*dy)**2;if(d>best){best=d;split=i}}
+ if(split>=0){keep.add(split);stack.push([a,split],[split,b])}}
+ return [...keep].sort((a,b)=>a-b).map(i=>points[i])
+}
+function preview(){const out=[];for(const p of (keyboard?raw:simplify(raw))){const q=p.map(Math.round);if(!out.length||String(out[out.length-1])!==String(q))out.push(q)}return out}
+function coords(e){const r=board.getBoundingClientRect(),clamp=v=>Math.max(-limit,Math.min(limit,v));return [clamp(((e.clientX-r.left)*600/r.width-center)/unit),clamp((center-(e.clientY-r.top)*600/r.height)/unit)]}
+function finish(){const path=preview();raw=[];keyboard=false;active=null;if(path.length)change([...strokes,path]);else paint()}
+board.onpointerdown=e=>{if(e.button!==0||active!==null)return;if(keyboard)finish();board.setPointerCapture(e.pointerId);active=e.pointerId;raw=[coords(e)];cursor=raw[0].map(Math.round);paint()};
+board.onpointermove=e=>{if(active!==null&&active!==e.pointerId)return;const p=coords(e);cursor=p.map(Math.round);if(active===e.pointerId)raw.push(p);paint()};
+board.onpointerup=e=>{if(e.pointerId===active){raw.push(coords(e));finish()}};
+board.onpointercancel=board.onlostpointercapture=e=>{if(e.pointerId===active){active=null;raw=[];paint()}};
+board.onpointerleave=()=>{if(active===null&&!keyboard){cursor=null;paint()}};
+board.onkeydown=e=>{if(active!==null)return;const moves={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]};
+ if(!(e.key in moves)&&![' ','Enter'].includes(e.key))return;e.preventDefault();cursor??=[0,0];
+ if(moves[e.key])cursor=cursor.map((v,i)=>Math.min(limit,Math.max(-limit,v+moves[e.key][i])));
+ if(e.key===' '){keyboard=true;raw.push([...cursor])}if(e.key==='Enter'&&keyboard)finish();paint()};
+board.onblur=()=>{if(keyboard)finish()};
+el('undo').onclick=()=>{future.push(strokes);strokes=past.pop();refresh()};
+el('redo').onclick=()=>{past.push(strokes);strokes=future.pop();refresh()};
+el('clear').onclick=()=>change([]);
+el('example').onclick=()=>change([[[0,8],[5,3],[0,-3],[-5,3],[0,8]],[[-5,3],[5,3]],[[0,8],[0,-3],[1,-5],[3,-6],[2,-8]],[[1,-5],[-1,-5],[0,-6],[1,-5]]]);
+new ResizeObserver(paint).observe(board);
+// The worksheet uses PDF vector paths and a built-in font, so it works offline.
+const pdfCharacters=new TextDecoder('windows-1252').decode(Uint8Array.from({length:256},(_,i)=>i));
+function pdfLiteral(value){
+ return Array.from(value,char=>{
+ const code=pdfCharacters.indexOf(char);
+ if(code<32)return '?';
+ if(code>126)return '\\'+code.toString(8).padStart(3,'0');
+ return '()\\'.includes(char)?'\\'+char:char;
+ }).join('');
+}
+function worksheet(paths,title){
+ const pages=[];let ops=[],y;
+ const drawText=(x,y,size,literal,font)=>ops.push('0 g BT /'+font+' '+size+' Tf '+x+' '+y+' Td ('+literal+') Tj ET');
+ const text=(x,y,size,value)=>drawText(x,y,size,pdfLiteral(value),'F1');
+ const line=(x,y,u,v,gray,width)=>ops.push(gray+' G '+width+' w '+x+' '+y+' m '+u+' '+v+' l S');
+ function page(first){ops=[];pages.push(ops);text(42,746,Math.min(22,Math.floor(510/title.length)),title);text(42,722,11,'Name: ________________________________     Date: __________________');
+ if(first){
+ text(42,694,11,'Plot each ordered pair (x, y). Connect the points in each stroke in order.');
+ text(42,677,11,'Lift your pencil between strokes. For a single point, draw a dot.');
+ const cx=306,cy=445,s=200/limit;
+ for(let i=-limit;i<=limit;i++){const v=cx+s*i,h=cy+s*i,g=i?(i%5===0?.62:.8):.18,w=i?.5:1.2;
+ line(v,cy-200,v,cy+200,g,w);line(cx-200,h,cx+200,h,g,w)}
+ for(let i=-limit;i<=limit;i+=5){if(i){text(cx+s*i-(i<0?6:3),cy-11,8,String(i));text(cx-(i<0?15:12),cy+s*i+2,8,String(i))}}
+ text(cx-8,cy-10,8,'0');text(514,cy-3,11,'x');text(cx-3,654,11,'y');y=212
+ }else{y=682}}
+ page(true);
+ paths.forEach((path,i)=>{
+ let j=0;while(j<path.length){
+ if(y<78)page(false);
+ text(42,y,11,'Stroke '+(i+1)+(j?' (continued)':''));y-=17;
+ do{
+ const group=path.slice(j,j+6);
+ group.forEach((point,index)=>{
+ const x=51+index*85;
+ text(x,y,11,pointText(point));
+ if(j+index+1<path.length)drawText(x+60,y,11,'\\256','F2');
+ });
+ j+=group.length;y-=16
+ }while(j<path.length&&y>=50);
+ y-=9
+ }});
+ const objects=['<< /Type /Catalog /Pages 2 0 R >>','','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Symbol >>'];
+ const kids=[];pages.forEach((content,i)=>{
+ ops=content;text(520,25,9,(i+1)+' / '+pages.length);
+ const id=objects.length+1;kids.push(id+' 0 R');const stream=content.join('\n')+'\n';
+ objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream')});
+ objects[1]='<< /Type /Pages /Count '+pages.length+' /Kids ['+kids.join(' ')+'] >>';
+ let pdf='%PDF-1.4\n';const offsets=[0];objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=(i+1)+' 0 obj\n'+obj+'\nendobj\n'});
+ const xref=pdf.length;pdf+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(n=>String(n).padStart(10,'0')+' 00000 n \n').join('');
+ return new Blob([pdf+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n'],{type:'application/pdf'})
+}
+el('download').onclick=()=>{
+ const title=el('worksheet-title').value.trim()||'Mystery picture';
+ const url=URL.createObjectURL(worksheet(strokes,title)),a=document.createElement('a');a.href=url;a.download='mystery-picture.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)};
+refresh();
+</script></body></html>
